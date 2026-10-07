@@ -183,3 +183,24 @@ Reviewer focus:
 - `src/components/query-builder/FilterGroupEditor.tsx`: verify nested rule edits stay immutable; look around the change handlers.
 - `tests/services/queryConfigIsolation.test.ts`: verify the test is checking a truly private config, not a shared one.
 What a junior reviewer might approve too quickly: UI-only permission hiding without server-side enforcement tests.
+
+### Later change — exact cache expiry
+Purpose in one sentence: treat a cache entry as expired at `now === expiresAt`, not one millisecond later.
+Files: `src/lib/cache/queryCache.ts:40` (before-state in `astraupskill/snapshots/`), `tests/runtime-cache-expiry.test.mjs`.
+
+## Retrospective: did the reviewer focus hold?
+
+- **Slice 2, "verify `requireSession()` rejects unknown users instead of defaulting silently."** Unknown ids are
+  rejected; a missing header defaults to `user_admin` (`src/lib/auth/session.ts:22`). Does not hold.
+- **Slice 3, "verify filtering happens before pagination and `rowsScanned` reflects candidate size."** Holds
+  (`orderRepository.ts:76-96`), but the candidate set itself can be wrong for `OR` groups
+  (`orderRepository.ts:43-71`), so the measured `rowsScanned` can look like a win while rows are missing.
+- **Slice 3, "verify cache hits still create/finalize execution rows."** Holds (`queryExecutionService.ts:80-106`).
+- **Slice 4, "verify only owner/admin can update or transition a config."** Holds, but `update()` ignores status,
+  so archived configs remain editable (`queryConfigService.ts:53-78`).
+- **Decision 1, "the AST ... scales safely into caching."** The cache key relies on a 32-bit hash with no collision
+  check (`serializeQuery.ts:47-58`).
+
+**Exercise — Goal:** practise writing a decision. **Check:** draft a "Major Decision" on when the optimizer may
+narrow candidates, with at least two options and a con for each grounded in `optimizeQuery.ts` or
+`orderRepository.ts`.

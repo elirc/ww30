@@ -1,19 +1,35 @@
-﻿# Verification
+# Verification
 
-The changed baseline is [src/lib/cache/queryCache.ts](../src/lib/cache/queryCache.ts), with exact original bytes preserved at [src-lib-cache-queryCache.ts.before](snapshots/src-lib-cache-queryCache.ts.before). Runtime coverage is [runtime-cache-expiry.test.mjs](../tests/runtime-cache-expiry.test.mjs), using [load-typescript.mjs](../tests/helpers/load-typescript.mjs). Captured TAP is [41ea8dcef618-runtime-cache-expiry.tap.txt](evidence/crud-b06-astra-runtime.log).
+## Artifacts in this repository
 
-Executed command:
+- Changed source: [src/lib/cache/queryCache.ts](../src/lib/cache/queryCache.ts), line 40.
+- Exact original bytes: [snapshots/src-lib-cache-queryCache.ts.before](snapshots/src-lib-cache-queryCache.ts.before).
+- Runtime test: [tests/runtime-cache-expiry.test.mjs](../tests/runtime-cache-expiry.test.mjs), via [tests/helpers/load-typescript.mjs](../tests/helpers/load-typescript.mjs).
+- Recorded summary: [evidence/results.json](evidence/results.json).
+
+Earlier versions of this page linked a TAP capture (`crud-b06-astra-runtime.log`); that file is not in this
+repository's `evidence/` folder.
+
+## Recorded command and result (historical)
 
 ```text
 node --experimental-vm-modules --test tests/runtime-cache-expiry.test.mjs
 ```
 
-Result: 3 tests passed, 0 failed. The cases cover a hit before expiry, exact-boundary eviction, and post-boundary eviction. The test uses a deterministic Date class and executes the production cache class; only type-only exports are stubbed.
+Recorded: 3 tests passed, 0 failed (hit before expiry, exact-boundary eviction, post-boundary eviction).
+Experimental-VM warnings are tooling notes, not failures. Re-run before relying on it.
 
-Limits: no full Next application, query execution service, HTTP, authentication, database, distributed cache, or wall-clock integration ran. The result proves the in-memory TTL comparison and lazy deletion contract. It does not prove authorization isolation for future row-level visibility or capacity-zero behavior. A follow-up live test should verify exact-boundary misses produce a fresh query execution and a cache-miss telemetry record.
+## Limits
 
-Reviewers should compare the exact operator in the staged source with the snapshot and inspect that no eviction or capacity code changed. The numeric results record states executedTests 3; Node experimental VM warnings are tooling notes, not failed checks. The test avoids sleeping, making equality reproducible for future maintainers.
+No Next application, query execution service, HTTP, authentication, database, distributed cache, or wall-clock
+integration ran. The result proves the in-memory TTL comparison and lazy deletion. It does not prove
+authorization isolation, capacity-zero behaviour, or result correctness of `OrderRepository`. A follow-up
+service test should verify that an exact-boundary miss runs the repository and records `cacheHit: false`.
 
-## Astra execution evidence
+## Related findings (not addressed by this patch)
 
-The captured focused production-source suite executed 3 tests: all passed, zero failed and zero skipped. Read the [captured output](evidence/crud-b06-astra-runtime.log) and [exact command and limits](evidence/results.json). Earlier check records remain preserved in the workspace.
+- Missing `x-demo-user` header resolves to `user_admin` (`src/lib/auth/session.ts:22`).
+- Index narrowing returns wrong rows for `OR` groups (`src/lib/query/optimizeQuery.ts:21-41`,
+  `src/repositories/orderRepository.ts:43-71`).
+
+See [06-SOLUTIONS-AND-REVIEW.md](06-SOLUTIONS-AND-REVIEW.md).

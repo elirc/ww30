@@ -55,3 +55,19 @@
 - What it calls: `src/hooks/useDemoSession.ts`, React Query, and `src/lib/query/treeEditor.ts`.
 - What would break or become insecure if this file were wrong: The UI would drift out of sync with server state, or worse, components would start duplicating network logic inconsistently.
 - What a junior engineer would likely miswrite here: They would let presentation components own mutation details and invalidate the wrong query keys.
+
+## src/lib/query/optimizeQuery.ts
+- What it does: Collects rules, picks a leading index-friendly rule, clamps page size to 1-100, estimates cost (lines 38-52).
+- What calls it: `src/repositories/orderRepository.ts` (lines 44 and 74).
+- What it calls: `src/lib/query/catalog.ts`.
+- What would break if it were wrong: It already is load-bearing for correctness — because `collectRules()` ignores group operators, the leading rule can come from inside an `OR`, and the repository then drops valid rows.
+- What a junior engineer would likely miswrite here: Treating "this rule appears in the query" as "every result must satisfy this rule".
+
+## src/lib/cache/queryCache.ts
+- What it does: In-process TTL cache for query results (TTL 60 s, 50 entries, FIFO eviction).
+- What calls it: `src/services/queryExecutionService.ts` lines 89 and 129.
+- What would break if it were wrong: Stale or wrong results served; an off-by-one at the expiry boundary (fixed at line 40).
+- What a junior engineer would likely miswrite here: `>` instead of `>=` at the boundary, or a key that omits an authorization dimension.
+
+**Exercise — Goal:** rank the risks. **Check:** order `session.ts:22`, `optimizeQuery.ts:21-41` and
+`queryCache.ts:40` by user impact and justify the order in one sentence each.

@@ -39,6 +39,11 @@ Risk if wrong: Production incidents become hard to reconstruct and performance r
 Where to look: `src/lib/query/optimizeQuery.ts` — `analyzeQueryDefinition()` identifies index-friendly rules and enforces a safe page-size cap.
 Also see: `src/repositories/orderRepository.ts` where `getIndexedCandidates()` uses the analysis to shrink the scan set.
 Risk if wrong: Queries remain logically correct but become needlessly expensive as data volume grows.
+Caveat in this clone: the risk is worse than cost. `analyzeQueryDefinition()` collects rules from every group
+regardless of `AND`/`OR` (`src/lib/query/optimizeQuery.ts:21-31`), and `getIndexedCandidates()` narrows to the
+first `equals` rule it finds (`src/repositories/orderRepository.ts:51-67`). Under an `OR` that narrowing drops
+valid rows, so the query is no longer logically correct. The comment at `optimizeQuery.ts:42-43` warns against
+exactly this kind of optimization changing results.
 
 ## Safe query compilation
 Where to look: `src/lib/query/compileQuery.ts` — `compileQueryPlan()` builds a parameterized SQL-like string from the AST.
@@ -49,6 +54,9 @@ Risk if wrong: Observability becomes misleading and unsafe freeform query text c
 Where to look: `src/lib/cache/queryCache.ts` — `QueryResultCache.get()` and `.set()` store canonical query results by role-aware cache key.
 Also see: `src/services/queryExecutionService.ts` for cache-hit behavior and execution record finalization.
 Risk if wrong: Either repeated dashboard queries stay slow, or cached results leak across authorization boundaries.
+Details: TTL 60 s and capacity 50 (`queryCache.ts:31`); expiry is the half-open interval `[set, set + ttl)`
+(line 40); eviction is FIFO by insertion (lines 49-55); the key is `role:queryHash` with a 32-bit hash
+(`queryExecutionService.ts:78`, `serializeQuery.ts:47-58`), so a hash collision would serve another query's rows.
 
 ## Ownership isolation
 Where to look: `src/repositories/queryConfigRepository.ts` — `canReadConfig()` scopes saved-query reads by admin role, owner, and visibility.

@@ -1,11 +1,46 @@
-﻿# Practice
+# Practice
 
-Exercise one: with TTL 60 and insertion time 5000, predict reads at 5059, 5060, and 5061. Answers: hit, null with deletion, null. Explain the half-open interval rather than memorizing the operator.
+## Exercise 1 — interval
+**Goal:** Apply `[created, expiresAt)`.
+TTL 60, insertion at 5000. Predict reads at 5059, 5060, 5061.
+**Check:** Your answers match what `queryCache.ts:40` computes for each `now`.
 
-Exercise two: add a test that reads an expired key twice. After expiry, rewind the injected clock before the second read. Returning null now proves the value was removed rather than merely withheld while the clock was beyond expiry.
+## Exercise 2 — prove deletion
+**Goal:** Distinguish deletion from suppression.
+Write a test that reads an expired key, rewinds the injected clock, and reads again.
+**Check:** The second read returns `null`, which can only happen if line 41 removed the key.
 
-Exercise three: inspect [queryExecutionService.ts](../src/services/queryExecutionService.ts). What happens after an exact-boundary miss? The service proceeds to `orderRepository.execute`, finalizes a cache-miss execution, and stores fresh data. Do not claim the cache test proves this; write a second service harness if that behavior needs evidence.
+## Exercise 3 — the miss path
+**Goal:** Trace beyond the cache.
+After an exact-boundary miss, what does `executeInternal` do?
+**Check:** You name the lines for repository execution (109), finalize with `cacheHit: false` (111-118) and
+`queryResultCache.set` (129-137).
 
-Exercise four: set `maxEntries` to zero and reason about `QueryResultCache.set`. The current implementation can still insert because there is no oldest key to delete. Decide whether zero should be rejected, treated as disabled, or supported with immediate eviction. Document the choice before changing it; it is a separate boundary from TTL.
+## Exercise 4 — capacity zero
+**Goal:** Reason about a second boundary.
+Construct `new QueryResultCache(100, 0)` and call `set` twice with different keys.
+**Check:** You state the map size after each call (1, then 1) and explain why the first `set` inserts.
 
-Exercise five: compare role-aware cache keys with user-aware keys. The inspected service includes role in the key; this lab does not certify row-level authorization. If row-level visibility is introduced, user or tenant identity may need inclusion. This course’s fix does not solve that future authorization problem.
+## Exercise 5 — shared cache key
+**Goal:** Evaluate the key.
+Two analysts run the same definition 10 seconds apart.
+**Check:** You state whether the second gets a cache hit (yes — same role, same hash) and what would have to
+change in `queryExecutionService.ts:78` if analysts could see different orders.
+
+## Exercise 6 — the index shortcut
+**Goal:** Find a correctness bug.
+Root group `OR` with children `status equals "shipped"` and `customerRegion equals "EMEA"` (both values exist
+in the seed, `src/lib/db/mockData.ts:90-92`).
+**Check:** Using `optimizeQuery.ts:39-41` and `orderRepository.ts:51-57`, say which candidate set is filtered
+and whether an EMEA order with a different status can appear in the result.
+
+## Exercise 7 — missing identity
+**Goal:** Test the trust boundary.
+Send `POST /api/query-executions` with a valid body and no `x-demo-user` header.
+**Check:** You state the resolved user and role (`session.ts:22`, seed `mockData.ts:57-60`) and the expected
+HTTP status.
+
+## Exercise 8 — archived edits
+**Goal:** Find a lifecycle gap.
+An analyst owns an `ARCHIVED` config and sends `PATCH /api/query-configs/<id>` with a new definition.
+**Check:** You state whether it succeeds, citing `queryConfigService.ts:53-78`.

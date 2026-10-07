@@ -1,13 +1,44 @@
-﻿# Trace lab
+# Trace lab
 
-Trace a key named `q` inserted at now 1000 with TTL 100. `set` computes expiresAt 1100 and stores `{expiresAt:1100,result}`. At 1099, `get` finds the entry, evaluates `1099 >= 1100` as false, and returns the result. At 1100, the expression is true, `store.delete("q")` runs, and `get` returns null. A later read finds no entry and returns null at the initial guard.
+## Table A — the cache (TTL 100, key `q` inserted at 1000)
 
-| time | lookup | comparison | map effect | return |
+`set` stores `{ expiresAt: 1100, result }`.
+
+| Time | Lookup | `now >= expiresAt` | Map effect | Return |
 |---|---|---|---|---|
 | 1099 | present | false | retain | result |
 | 1100 | present | true | delete | null |
 | 1101 | absent | n/a | unchanged | null |
 
-Use a debugger breakpoint on `this.store.delete`. If it does not trigger at equality, inspect whether the VM received the intended `Date` global; the loader’s `globals` option is part of the fixture contract. If the value returns at equality, the source likely still has `>`.
+Set a breakpoint on `this.store.delete` (line 41). If it does not fire at equality, the VM did not receive the
+intended `Date` global, or the source still has `>`.
 
-Then trace a service miss conceptually: null cache result leads to repository execution and `queryResultCache.set`. That outer path is not executed by this class-only harness. Keeping inner and outer traces separate prevents a reviewer from attributing unsupported behavior to the evidence.
+## Table B — `executeInternal` for one definition, run twice within 60 s by analysts
+
+| Step | Run 1 | Run 2 |
+|---|---|---|
+| permission (71) | pass | pass |
+| semantic validation (72) | pass | pass |
+| hash + compile (74-75) | `qry_…` | same hash |
+| `createRunning` (80) | row A `RUNNING` | row B `RUNNING` |
+| cache `get` (89) | miss | hit |
+| repository (109) | runs | skipped |
+| finalize | A `SUCCEEDED`, `cacheHit: false` | B `SUCCEEDED`, `cacheHit: true` |
+| cache `set` (129) | stored | not called |
+
+Table B is derived from the code; the lab does not execute the service.
+
+## Table C — the OR/index bug (derived from code)
+
+| Definition | Leading indexed rule | Candidate set | Correct? |
+|---|---|---|---|
+| `AND[status = S, region = R]` | `status = S` | orders with status S | yes — every match must have status S |
+| `OR[status = S, region = R]` | `status = S` | orders with status S | **no** — region-R orders with other statuses are dropped |
+| `AND[priority = P, OR[status = S, region = R]]` | `status = S` (priority is not indexed) | orders with status S | **no** |
+| `AND[totalCents > N]` | none | all 180 orders | yes |
+
+## Exercise
+
+**Goal:** Trace a wrong `rowsScanned`.
+**Check:** For the second row of Table C, state what `rowsScanned` reports (the size of the status-S bucket,
+`orderRepository.ts:56`) and why that number looks like a successful optimization in the execution history.

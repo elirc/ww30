@@ -29,6 +29,10 @@
 13. `src/repositories/queryExecutionRepository.ts` — `finalize()` records the successful execution metrics.
 14. Returns `200` with `{ result }`.
 
+Correction: steps 10 and 11 are reversed in the code. `createRunning()` is called at
+`src/services/queryExecutionService.ts:80` and the cache is read at line 89. On a cache hit, step 12 is skipped
+and step 13 records `cacheHit: true` (lines 91-106).
+
 ## Flow: Execute a saved query
 1. `src/components/query-builder/SavedQueryList.tsx` — the Run button calls `onExecute(config.id)`.
 2. `src/components/query-builder/QueryWorkbench.tsx` — `onExecute` delegates to `executeSaved(queryConfigId)`.
@@ -61,3 +65,19 @@
 7. `src/lib/http/errors.ts` — `ValidationBoundaryError` is created when the transition is invalid.
 8. `src/lib/http/responses.ts` — `jsonError()` returns a stable error payload.
 9. Returns `400` with `{ error }`.
+
+## Flow: Anonymous request (no `x-demo-user`)
+
+1. Any client — `GET /api/query-configs` without the header.
+2. `src/lib/auth/session.ts:22` — `requestedUserId` becomes `"user_admin"`.
+3. `src/lib/auth/session.ts:23` — finds the seeded admin session (`src/lib/db/mockData.ts:57-60`).
+4. `src/services/queryConfigService.ts:28-31` — `queries:read` passes for `ADMIN`.
+5. `src/repositories/queryConfigRepository.ts:18-20` — `canReadConfig()` returns true for every config.
+6. Returns `200` with every saved query, including other users' `PRIVATE` ones.
+
+The browser UI never hits this path because `DemoSessionProvider` always sets the header
+(`src/components/auth/DemoSessionProvider.tsx:44`); a direct HTTP client does.
+
+**Exercise — Goal:** close the gap. **Check:** describe the one-line change to `session.ts:22` that makes a missing
+header produce `AuthenticationError` (drop the `?? "user_admin"` fallback so the lookup at line 23 fails), and name
+the test you would add.

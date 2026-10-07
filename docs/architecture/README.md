@@ -13,3 +13,21 @@ Top-level folders and how they relate:
 - `prisma` holds the intended production schema. `prisma/schema.prisma` models the PostgreSQL/Prisma shape even though the learning build runs against mock repositories.
 - `tests` holds focused behavioral tests for auth, validation, lifecycle transitions, and ownership isolation. Examples: `tests/auth/queryExecutionAuthorization.test.ts` and `tests/services/queryConfigIsolation.test.ts`.
 - `docs` holds the code-anchored learning material. The most flow-oriented files are `docs/architecture/request-lifecycle.md` and `docs/learning/flow-traces.md`.
+- `tests/runtime-cache-expiry.test.mjs` is a separate `node:test` lab for the cache-expiry fix described in `astraupskill/`; it is not part of the Vitest run.
+
+## Runtime facts worth knowing
+
+- State lives in one module-level mock database (`src/lib/db/mockDb.ts:45-53`, with
+  `resetDefaultMockDatabase()` for tests) and one module-level result cache (`src/lib/cache/queryCache.ts:64`,
+  TTL 60 s, 50 entries). Both are per server process.
+- The dataset is 180 generated orders (`src/lib/db/mockData.ts:97`) over four regions and four statuses.
+- `OrderRepository` builds three in-memory indexes (status, sales rep, region) in its constructor
+  (`src/repositories/orderRepository.ts:29-35`). `createdAt` is marked `indexed` in the catalog but has no index
+  map, so it always falls back to a full scan.
+- Nothing imports `@prisma/client`; `prisma/schema.prisma` is a design artifact.
+
+## Exercise
+
+**Goal:** Check the layering.
+**Check:** Confirm every route under `src/app/api` calls `requireSession(request)` first and never touches
+`getMockDatabase()` directly; the only direct reader outside repositories should be `src/lib/auth/session.ts:18, 23`.

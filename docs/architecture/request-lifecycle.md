@@ -36,3 +36,28 @@ Request: Reject an invalid archived-to-active status transition
 3. `src/lib/http/errors.ts` — `ValidationBoundaryError` is raised when `ARCHIVED` is asked to move to `ACTIVE`.
 4. `src/lib/http/responses.ts` — `jsonError()` serializes the rejection.
 5. Returns `400` with `{ error: { code: "VALIDATION_FAILED", ... } }`.
+
+## Corrections
+
+- **Ad-hoc execution, steps 8-9 are in the opposite order.** `createRunning()` runs at
+  `src/services/queryExecutionService.ts:80-88`, **before** `queryResultCache.get()` at line 89. On a hit
+  (lines 91-106) the repository step is skipped and `finalize()` records `cacheHit: true`.
+- **Session resolution does not always need the header.** `requireSession()` falls back to `"user_admin"` when
+  `x-demo-user` is absent (`src/lib/auth/session.ts:22`). Only an unknown id is rejected (lines 25-27).
+- **Indexed narrowing (step 10)** uses the first index-friendly `equals` rule anywhere in the tree, which is
+  only safe when the rule sits under `AND` groups all the way to the root (`src/repositories/orderRepository.ts:43-71`,
+  `src/lib/query/optimizeQuery.ts:21-41`). See `astraupskill/06-SOLUTIONS-AND-REVIEW.md`.
+
+## Line references
+
+| Step | Location |
+|---|---|
+| Semantic validation | `src/lib/query/validateQuery.ts:65-93` |
+| Canonical hash | `src/lib/query/serializeQuery.ts:32-58` |
+| Cache key | `src/services/queryExecutionService.ts:78` |
+| Saved execution + archived guard | `src/services/queryExecutionService.ts:46-64` |
+| Status transition map | `src/services/queryConfigService.ts:19-23` |
+| Owner/admin mutation check | `src/services/queryConfigService.ts:66-68`, `84-86` |
+
+**Exercise — Goal:** predict an anonymous call. **Check:** `POST /api/query-executions` with a valid body and no
+headers should be predicted to return 200 with an execution row whose `actorId` is `user_admin`.

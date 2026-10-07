@@ -71,3 +71,23 @@
 **What to look for:** The index-aware narrowing in `getIndexedCandidates()` and the fact that filtering happens before pagination.
 **What to trace:** It is called only by `QueryExecutionService.executeInternal()` and uses `analyzeQueryDefinition()` plus `matchesGroup()`.
 **What a junior would likely miss:** Pagination can mask expensive scans if you measure only returned rows instead of scanned candidates.
+
+## Checkpoints
+
+- **After Step 5.** **Goal:** find the default. **Check:** state what `requireSession()` returns when the header
+  is missing (`session.ts:22` — the `user_admin` session). Step 5's "even demo auth should validate user
+  identity" is only half true here.
+- **After Step 8.** **Goal:** separate shape from semantics. **Check:** name one rule only
+  `validateQuery.ts` enforces (operator allowed for the field, lines 22-26) and one only Zod enforces
+  (`pageSize >= 1`, `querySchemas.ts:84`).
+- **After Step 10.** **Goal:** order of operations. **Check:** confirm `createRunning` (line 80) happens before
+  the cache lookup (line 89), not after.
+- **After Step 12.** **Goal:** read the optimizer critically. **Check:** for `OR[status = "shipped", customerRegion = "EMEA"]`,
+  say which candidate set `getIndexedCandidates()` returns and whether that is correct (status bucket only;
+  incorrect).
+
+## Optional Step 13 — `src/lib/cache/queryCache.ts` and `tests/runtime-cache-expiry.test.mjs`
+
+**Why read this:** It is the subject of the `astraupskill/` course — a one-character TTL boundary fix.
+**What to look for:** `>=` at line 40 and the injected `FixedDate` clock in the test.
+**What a junior would likely miss:** Expired entries are deleted only when read; there is no sweep.
